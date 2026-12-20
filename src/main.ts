@@ -25,6 +25,11 @@ app.innerHTML = `
     </div>
   </div>
   <div id="message" role="status"></div>
+  <div id="stage-intro" class="stage-intro hidden">
+    <p>Stage 01</p>
+    <h2>NEON DOWNHILL</h2>
+    <span id="intro-character">Kito</span>
+  </div>
   <section id="menu" class="overlay menu-overlay">
     <div class="menu-panel">
       <p class="eyebrow">Original speed-platformer · Milestone 01</p>

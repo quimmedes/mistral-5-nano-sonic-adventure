@@ -80,6 +80,11 @@ export class Input {
     return this.isDown('KeyS') || this.isDown('ArrowDown');
   }
 
+  consume(code: string): void {
+    this.pressedKeys.delete(code);
+    this.pressedPadKeys.delete(code);
+  }
+
   endFrame(): void {
     this.pressedKeys.clear();
     this.pressedPadKeys.clear();

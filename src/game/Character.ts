@@ -33,6 +33,8 @@ interface CharacterJoints {
   leftKnee: Group;
   rightKnee: Group;
   tail: Group;
+  leftJacket: Group;
+  rightJacket: Group;
   leftEye: Mesh;
   rightEye: Mesh;
 }
@@ -90,6 +92,14 @@ export function createCharacter(id: CharacterId): CharacterRig {
   const belt = addMesh(body, new TorusGeometry(0.39, 0.045, 6, 20), dark, new Vector3(0, -0.35, 0));
   belt.rotation.x = Math.PI / 2;
   belt.scale.z = 0.78;
+  const jacketMaterial = material(id === 'kito' ? 0x17233f : 0x2b1738, 0.58, 0.18);
+  const leftJacket = new Group();
+  const rightJacket = new Group();
+  leftJacket.position.set(-0.22, 1.48, -0.3);
+  rightJacket.position.set(0.22, 1.48, -0.3);
+  model.add(leftJacket, rightJacket);
+  addMesh(leftJacket, roundedBoxGeometry(0.28, 0.62, 0.08, 0.04), jacketMaterial);
+  addMesh(rightJacket, roundedBoxGeometry(0.28, 0.62, 0.08, 0.04), jacketMaterial);
 
   const head = new Group();
   head.position.set(0, 2.08, 0.04);
@@ -189,6 +199,8 @@ export function createCharacter(id: CharacterId): CharacterRig {
     leftKnee: leftLeg.knee,
     rightKnee: rightLeg.knee,
     tail,
+    leftJacket,
+    rightJacket,
     leftEye,
     rightEye,
   };
@@ -239,6 +251,11 @@ export function createCharacter(id: CharacterId): CharacterRig {
         joints.leftKnee.rotation.x = Math.max(0, Math.sin(phase)) * 0.85 * amount;
         joints.rightKnee.rotation.x = Math.max(0, -Math.sin(phase)) * 0.85 * amount;
       }
+      const jacketLift = grounded ? amount * 0.35 : 0.65;
+      joints.leftJacket.rotation.x = -0.15 - jacketLift + Math.sin(phase) * 0.08 * amount;
+      joints.rightJacket.rotation.x = -0.15 - jacketLift - Math.sin(phase) * 0.08 * amount;
+      joints.leftJacket.rotation.z = -0.08 - amount * 0.12;
+      joints.rightJacket.rotation.z = 0.08 + amount * 0.12;
       joints.head.rotation.y = Math.sin(time * 0.7) * 0.07;
       joints.head.rotation.x = grounded ? -0.04 : 0.14;
       joints.tail.rotation.y = Math.sin(phase * 0.55) * 0.28;
