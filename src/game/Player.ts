@@ -4,7 +4,7 @@ import { Input } from './Input';
 import { Enemy, Rail, Stage } from './Stage';
 
 export type PlayerEvent =
-  | { type: 'jump' | 'land' | 'spin' | 'grind' | 'fall' | 'spring' | 'loop' | 'homing'; position: THREE.Vector3 }
+  | { type: 'jump' | 'land' | 'spin' | 'grind' | 'fall' | 'spring' | 'loop' | 'homing' | 'trick' | 'wallrun'; position: THREE.Vector3 }
   | { type: 'homingHit'; enemy: Enemy; position: THREE.Vector3 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -32,6 +32,10 @@ export class Player {
   homingTime = 0;
   invulnerable = 0;
   balance = 0;
+  wallRunning = false;
+  wallSide = 0;
+  wallEnd = 0;
+  aerialTricks = 0;
   private id: CharacterId;
   private rig: CharacterRig;
   private grindSoundTimer = 0;
@@ -76,6 +80,10 @@ export class Player {
     this.homingTime = 0;
     this.invulnerable = 1;
     this.balance = 0;
+    this.wallRunning = false;
+    this.wallSide = 0;
+    this.wallEnd = 0;
+    this.aerialTricks = 0;
     this.forward.set(0, 0, 1);
     this.up.set(0, 1, 0);
     this.root.quaternion.identity();
@@ -93,6 +101,8 @@ export class Player {
     this.grinding = null;
     this.loopAngle = null;
     this.homing = null;
+    this.wallRunning = false;
+    this.aerialTricks = 0;
     this.invulnerable = 2;
   }
 
@@ -111,6 +121,10 @@ export class Player {
     }
     if (this.grinding) {
       this.updateGrind(dt, input, events, time);
+      return events;
+    }
+    if (this.wallRunning) {
+      this.updateWallRun(dt, input, events, time);
       return events;
     }
 
@@ -145,6 +159,11 @@ export class Player {
       this.verticalVelocity = 13;
       this.grounded = false;
       events.push({ type: 'jump', position: this.root.position.clone() });
+    } else if (input.wasPressed('Space') && !this.grounded && this.spinTime <= 0 && this.aerialTricks < 2) {
+      this.spinTime = 0.55;
+      this.aerialTricks += 1;
+      this.speed = Math.min(characterStats[this.id].maxSpeed, this.speed + 3);
+      events.push({ type: 'trick', position: this.root.position.clone() });
     }
 
     const stats = characterStats[this.id];
@@ -184,7 +203,19 @@ export class Player {
         this.root.position.y = ground;
         this.verticalVelocity = 0;
         this.grounded = true;
+        this.aerialTricks = 0;
         events.push({ type: 'land', position: this.root.position.clone() });
+      }
+    }
+
+    if (!this.grounded && this.speed > 18) {
+      const wall = this.stage.wallRunAt(this.root.position.z);
+      if (wall && Math.abs(this.root.position.x - wall.side * (this.stage.width / 2 - 1)) < 2.5 && input.lateral * wall.side > 0.1) {
+        this.wallRunning = true;
+        this.wallSide = wall.side;
+        this.wallEnd = wall.end;
+        this.verticalVelocity = Math.max(this.verticalVelocity, 1);
+        events.push({ type: 'wallrun', position: this.root.position.clone() });
       }
     }
 
@@ -203,6 +234,44 @@ export class Player {
     this.updateOrientation();
     this.rig.update(dt, this.speed, this.grounded, this.spinning, false, time);
     return events;
+  }
+
+  private updateWallRun(dt: number, input: Input, events: PlayerEvent[], time: number): void {
+    const side = this.wallSide;
+    this.speed = Math.min(characterStats[this.id].maxSpeed, this.speed + 10 * dt);
+    this.root.position.z += this.speed * dt;
+    this.root.position.x = damp(this.root.position.x, side * (this.stage.width / 2 - 0.8), 10, dt);
+    this.verticalVelocity = damp(this.verticalVelocity, -2, 2, dt);
+    this.root.position.y += this.verticalVelocity * dt;
+    const ground = this.stage.groundHeight(this.root.position.x, this.root.position.z);
+    if (this.stage.isOnRoad(this.root.position.x) && this.root.position.y <= ground && this.verticalVelocity <= 0) {
+      this.root.position.y = ground;
+      this.verticalVelocity = 0;
+      this.grounded = true;
+      this.wallRunning = false;
+      this.aerialTricks = 0;
+      events.push({ type: 'land', position: this.root.position.clone() });
+    } else if (input.wasPressed('Space')) {
+      this.wallRunning = false;
+      this.grounded = false;
+      this.verticalVelocity = 14;
+      this.lateralVelocity = -side * 8;
+      this.aerialTricks = 0;
+      events.push({ type: 'jump', position: this.root.position.clone() });
+    } else if (this.root.position.z > this.wallEnd || this.verticalVelocity < -7 || input.lateral * side < -0.4) {
+      this.wallRunning = false;
+      this.grounded = false;
+      this.verticalVelocity = 4;
+    }
+    if (this.wallRunning) {
+      const gradient = this.stage.groundGradient(this.root.position.x, this.root.position.z);
+      this.forward.set(0, gradient, 1).normalize();
+      this.up.set(-side, 0, 0);
+      this.setOrientationFromBasis();
+    } else {
+      this.updateOrientation();
+    }
+    this.rig.update(dt, this.speed, this.grounded, false, this.wallRunning, time);
   }
 
   private startSpin(events: PlayerEvent[]): void {

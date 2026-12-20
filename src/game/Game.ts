@@ -37,6 +37,7 @@ export class Game {
   private runTime = 0;
   private lastTime = performance.now();
   private messageTimer = 0;
+  private introTimer = 0;
   private muted = false;
   private ui = {
     viewport: requiredElement('viewport'),
@@ -51,6 +52,8 @@ export class Game {
     lives: requiredElement('lives'),
     multiplier: requiredElement('multiplier'),
     message: requiredElement('message'),
+    stageIntro: requiredElement('stage-intro'),
+    introCharacter: requiredElement('intro-character'),
     start: requiredElement<HTMLButtonElement>('start-button'),
     resume: requiredElement<HTMLButtonElement>('resume-button'),
     pauseRestart: requiredElement<HTMLButtonElement>('pause-restart-button'),
@@ -90,7 +93,7 @@ export class Game {
     this.scene.add(this.sun.target);
     this.stage = new Stage(this.scene);
     this.player = new Player(this.scene, this.stage, this.selectedCharacter);
-    this.cameraRig = new CameraRig(this.camera);
+    this.cameraRig = new CameraRig(this.camera, this.stage);
     this.particles = new ParticleSystem(this.scene);
     this.speedLines = new SpeedLines(this.scene);
     this.bindUI();
@@ -146,6 +149,9 @@ export class Game {
     this.ui.results.classList.add('hidden');
     this.ui.hud.classList.remove('hidden');
     this.showMessage('NEON DOWNHILL', 2);
+    this.ui.introCharacter.textContent = this.selectedCharacter === 'kito' ? 'Kito' : 'Rook';
+    this.ui.stageIntro.classList.remove('hidden');
+    this.introTimer = 2.2;
     this.updateHud();
   }
 
@@ -157,6 +163,7 @@ export class Game {
     this.ui.pause.classList.add('hidden');
     this.ui.results.classList.add('hidden');
     this.ui.hud.classList.add('hidden');
+    this.ui.stageIntro.classList.add('hidden');
   }
 
   private togglePause(): void {
@@ -185,9 +192,15 @@ export class Game {
     this.lastTime = now;
     const time = now / 1000;
     this.input.update();
+    if (this.input.wasPressed('Escape')) this.togglePause();
+    if (this.state === 'menu' && this.input.wasPressed('Enter')) void this.start();
     if (this.messageTimer > 0) {
       this.messageTimer -= dt;
       if (this.messageTimer <= 0) this.ui.message.classList.remove('visible');
+    }
+    if (this.introTimer > 0) {
+      this.introTimer -= dt;
+      if (this.introTimer <= 0) this.ui.stageIntro.classList.add('hidden');
     }
     if (this.state === 'playing') this.updatePlaying(dt, time);
     else {
@@ -205,12 +218,19 @@ export class Game {
 
   private updatePlaying(dt: number, time: number): void {
     this.runTime += dt;
-    const events = this.player.update(dt, this.input, time);
-    for (const event of events) this.handleEvent(event);
+    const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
+    const stepDt = dt / steps;
+    for (let step = 0; step < steps && this.state === 'playing'; step += 1) {
+      const events = this.player.update(stepDt, this.input, time);
+      for (const event of events) this.handleEvent(event);
+      if (this.state !== 'playing') break;
+      this.handleCollisions();
+      this.handleCheckpoints();
+      this.input.consume('Space');
+      this.input.consume('KeyE');
+    }
     if (this.state !== 'playing') return;
     this.stage.update(dt, time);
-    this.handleCollisions();
-    this.handleCheckpoints();
     this.cameraRig.update(dt, this.player, this.player.speed, time);
     this.audio.update(this.player.speed, true);
     this.updateHud();
@@ -245,6 +265,17 @@ export class Game {
       case 'homing':
         this.audio.spin();
         this.showMessage('HOMING ATTACK', 1);
+        break;
+      case 'trick':
+        this.score += 250 * this.multiplier;
+        this.audio.spin();
+        this.particles.spawn(event.position, 0xb388ff, 14, 6);
+        this.showMessage('AERIAL TRICK +250', 1);
+        break;
+      case 'wallrun':
+        this.audio.grind();
+        this.particles.spawn(event.position, 0x64f4ff, 12, 5);
+        this.showMessage('WALL RUN', 1);
         break;
       case 'fall':
         this.handleFall();
@@ -293,6 +324,14 @@ export class Game {
       this.particles.spawn(ring.position, 0xffd166, 8, 4);
       this.audio.ring();
     }
+    for (const item of this.stage.furniture) {
+      if (!item.alive || center.distanceTo(item.position) > 2 || this.player.speed <= 20) continue;
+      item.alive = false;
+      item.mesh.visible = false;
+      this.score += 50 * this.multiplier;
+      this.particles.spawn(item.position, 0xff7a45, 12, 6);
+      this.audio.grind();
+    }
     for (const enemy of this.stage.enemies) {
       if (!enemy.alive) continue;
       const distance = center.distanceTo(enemy.position);
@@ -322,6 +361,9 @@ export class Game {
     this.state = 'finished';
     const rank = this.runTime < 70 && this.rings >= 90 ? 'A' : this.runTime < 95 && this.rings >= 60 ? 'B' : this.runTime < 120 ? 'C' : this.rings >= 40 ? 'D' : 'E';
     this.ui.resultTitle.textContent = `STAGE CLEAR · RANK ${rank}`;
+    this.ui.resultTitle.classList.remove('rank-pop');
+    void this.ui.resultTitle.offsetWidth;
+    this.ui.resultTitle.classList.add('rank-pop');
     this.ui.resultStats.textContent = `Score ${this.score} · Rings ${this.rings} · Time ${this.formatTime(this.runTime)}`;
     this.ui.results.classList.remove('hidden');
     this.ui.hud.classList.add('hidden');

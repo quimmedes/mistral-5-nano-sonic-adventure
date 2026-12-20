@@ -33,6 +33,26 @@ export interface Loop {
   centerY: number;
 }
 
+export interface WallRun {
+  side: number;
+  start: number;
+  end: number;
+}
+
+export interface TrafficVehicle {
+  mesh: THREE.Group;
+  x: number;
+  z: number;
+  speed: number;
+  direction: number;
+}
+
+export interface StreetFurniture {
+  mesh: THREE.Mesh;
+  position: THREE.Vector3;
+  alive: boolean;
+}
+
 function randomSource(seed: number): () => number {
   let value = seed;
   return () => {
@@ -126,6 +146,13 @@ export class Stage {
   readonly enemies: Enemy[] = [];
   readonly springs: Spring[] = [];
   readonly checkpoints = [0, 300, 600, 900, 1200];
+  readonly colliders: THREE.Mesh[] = [];
+  readonly wallRuns: WallRun[] = [
+    { side: -1, start: 500, end: 620 },
+    { side: 1, start: 1000, end: 1120 },
+  ];
+  readonly traffic: TrafficVehicle[] = [];
+  readonly furniture: StreetFurniture[] = [];
   readonly loop: Loop;
 
   constructor(scene: THREE.Scene) {
@@ -133,6 +160,7 @@ export class Stage {
     this.loop.centerY = this.groundHeight(0, this.loop.z) + this.loop.radius;
     this.buildEnvironment();
     this.buildRoad();
+    this.buildStreetLife();
     this.buildRails();
     this.buildLoop();
     this.buildCollectibles();
@@ -170,6 +198,10 @@ export class Stage {
       enemy.alive = true;
       enemy.mesh.visible = true;
     }
+    for (const item of this.furniture) {
+      item.alive = true;
+      item.mesh.visible = true;
+    }
   }
 
   update(dt: number, time: number): void {
@@ -180,6 +212,13 @@ export class Stage {
       if (!enemy.alive) continue;
       enemy.mesh.position.y = enemy.baseY + Math.sin(time * 2.2 + enemy.phase) * 0.35;
       enemy.mesh.rotation.y += dt * 1.4;
+    }
+    for (const vehicle of this.traffic) {
+      vehicle.z += vehicle.speed * vehicle.direction * dt;
+      if (vehicle.z > this.length) vehicle.z = 0;
+      if (vehicle.z < 0) vehicle.z = this.length;
+      vehicle.mesh.position.set(vehicle.x, this.groundHeight(vehicle.x, vehicle.z) + 0.65, vehicle.z);
+      vehicle.mesh.rotation.y = vehicle.direction > 0 ? 0 : Math.PI;
     }
   }
 
@@ -215,6 +254,10 @@ export class Stage {
     return this.springs.find((spring) => Math.abs(x - spring.x) < spring.radius && Math.abs(z - spring.z) < 1.6) ?? null;
   }
 
+  wallRunAt(z: number): WallRun | null {
+    return this.wallRuns.find((wall) => z >= wall.start && z <= wall.end) ?? null;
+  }
+
   private buildEnvironment(): void {
     const random = randomSource(123);
     const facade = makeFacadeTexture();
@@ -235,6 +278,7 @@ export class Stage {
         building.position.set(x, base + height / 2, z);
         building.castShadow = true;
         building.receiveShadow = true;
+        this.colliders.push(building);
         this.group.add(building);
         if (index % 3 === 1) {
           const signMaterial = new THREE.MeshBasicNodeMaterial({
@@ -318,6 +362,65 @@ export class Stage {
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
     return geometry;
+  }
+
+  private buildStreetLife(): void {
+    const random = randomSource(808);
+    const bodyMaterials = [
+      new THREE.MeshStandardNodeMaterial({ color: 0x64f4ff, roughness: 0.32, metalness: 0.72 }),
+      new THREE.MeshStandardNodeMaterial({ color: 0xff5d73, roughness: 0.36, metalness: 0.68 }),
+      new THREE.MeshStandardNodeMaterial({ color: 0xffd166, roughness: 0.34, metalness: 0.7 }),
+    ];
+    const glassMaterial = new THREE.MeshStandardNodeMaterial({ color: 0x172b4a, emissive: 0x1c6f91, emissiveIntensity: 0.7, roughness: 0.18, metalness: 0.85 });
+    const wheelMaterial = new THREE.MeshStandardNodeMaterial({ color: 0x090d1c, roughness: 0.7, metalness: 0.25 });
+    const headlightMaterial = new THREE.MeshStandardNodeMaterial({ color: 0xe8fbff, emissive: 0x64f4ff, emissiveIntensity: 2.5, roughness: 0.2 });
+    for (let index = 0; index < 8; index += 1) {
+      const side = index % 2 === 0 ? -1 : 1;
+      const x = side * (this.width / 2 + 5 + random() * 2);
+      const z = random() * this.length;
+      const direction = index % 3 === 0 ? -1 : 1;
+      const mesh = new THREE.Group();
+      const body = new THREE.Mesh(roundedBoxGeometry(2.2, 1, 4.4, 0.25), bodyMaterials[index % bodyMaterials.length]);
+      body.position.y = 0.55;
+      mesh.add(body);
+      const cabin = new THREE.Mesh(roundedBoxGeometry(1.8, 0.75, 2.1, 0.2), glassMaterial);
+      cabin.position.set(0, 1.25, -0.2);
+      mesh.add(cabin);
+      for (const wheelSide of [-1, 1]) {
+        for (const axle of [-1, 1]) {
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.22, 10), wheelMaterial);
+          wheel.position.set(wheelSide * 1.08, 0.35, axle * 1.4);
+          wheel.rotation.z = Math.PI / 2;
+          mesh.add(wheel);
+        }
+        const headlight = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), headlightMaterial);
+        headlight.position.set(wheelSide * 0.65, 0.65, 2.2);
+        mesh.add(headlight);
+      }
+      mesh.position.set(x, this.groundHeight(x, z) + 0.65, z);
+      this.group.add(mesh);
+      this.traffic.push({ mesh, x, z, speed: 12 + random() * 12, direction });
+    }
+    const barrierMaterial = new THREE.MeshStandardNodeMaterial({ color: 0xff7a45, emissive: 0xff4d2e, emissiveIntensity: 0.8, roughness: 0.48, metalness: 0.45 });
+    for (let index = 0; index < 20; index += 1) {
+      const side = index % 2 === 0 ? -1 : 1;
+      const z = 80 + index * 72;
+      if (z > this.length - 50) continue;
+      const x = side * (this.width / 2 - 2);
+      const mesh = new THREE.Mesh(roundedBoxGeometry(1.4, 1, 0.45, 0.08), barrierMaterial);
+      mesh.position.set(x, this.groundHeight(x, z) + 0.5, z);
+      this.group.add(mesh);
+      this.furniture.push({ mesh, position: mesh.position, alive: true });
+    }
+    const wallMaterial = new THREE.MeshStandardNodeMaterial({ color: 0x8b96b8, emissive: 0x6d3cff, emissiveIntensity: 1.4, roughness: 0.3, metalness: 0.82 });
+    for (const wall of this.wallRuns) {
+      for (let z = wall.start; z < wall.end; z += 20) {
+        const x = wall.side * (this.width / 2 + 0.15);
+        const panel = new THREE.Mesh(roundedBoxGeometry(0.35, 4, 18, 0.08), wallMaterial);
+        panel.position.set(x, this.groundHeight(x, z + 9) + 2, z + 9);
+        this.group.add(panel);
+      }
+    }
   }
 
   private buildRails(): void {

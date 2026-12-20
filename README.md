@@ -4,19 +4,24 @@ An original third-person speed-platformer built with Three.js and a WebGPU rende
 
 ## Milestone 01 — Neon Downhill
 
-- Procedural metropolitan speed stage with downhill slopes, skyscrapers, neon signs, collectible trails, drones, springs, four grind-rail sections, and a vertical loop.
-- Original playable characters Kito and Rook with procedural rigs and run, jump, spin, grind, and aerial animations.
-- Momentum acceleration, slope physics, spin charging, homing attacks, rail balancing and switching, checkpoints, lives, score multipliers, and E–A stage rankings.
-- Dynamic third-person camera, speed FOV, speed lines, particles, synthesized music, wind, and movement sound effects.
+- Procedural metropolitan speed stage with downhill slopes, skyscrapers, neon signs, animated traffic, destructible barriers, collectible trails, drones, springs, wall-run sections, four grind-rail sections, and a vertical loop.
+- Original playable characters Kito and Rook with procedural rigs, responsive clothing panels, and run, jump, spin, grind, wall-run, and aerial animations.
+- Fixed-step momentum simulation, slope physics, spin charging, homing attacks, aerial tricks, rail balancing and switching, checkpoints, lives, score multipliers, and E–A stage rankings.
+- Predictive third-person camera with building collision avoidance, speed FOV, subtle vibration, speed lines, particles, synthesized music, wind, and movement sound effects.
+- Animated stage introductions and ranking results.
 
 ## Controls
 
 - **W / Up:** throttle
-- **A D / Left Right:** steer and balance
-- **Space:** jump, spin release, or rail hop
+- **A D / Left Right:** steer, balance, and steer toward a wall while airborne
+- **Space:** jump, spin release, aerial trick, rail hop, or wall jump
 - **Shift:** charge spin
 - **E:** grind or homing attack
 - **Esc:** pause
+
+## Production roadmap
+
+See [docs/PRODUCTION_PLAN.md](docs/PRODUCTION_PLAN.md) for the phased authored-asset, physics, environment, rendering, audio, cinematics, and validation plan. The current repository remains a playable browser vertical slice, not a completed AAA production.
 
 ## Development
 
@@ -34,5 +39,3 @@ npm run typecheck
 npm run build
 npm audit
 ```
-
-The project is being developed in phases. This milestone is a playable speed-stage vertical slice, not the complete AAA production described by the long-term vision.
